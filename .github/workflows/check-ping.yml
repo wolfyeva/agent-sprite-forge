@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: 686ffb1d293e26f19fbe208aaee1419900502c5e
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -24,9 +24,9 @@ jobs:
           python -m pip install -q -r requirements-dev.txt
       - name: Reproduce on unmodified upstream with only the new tests
         run: |
-          git diff HEAD^ HEAD --stat
-          git diff --check HEAD^ HEAD
-          git restore --source=HEAD^ -- skills/
+          git diff 76e432ef1901038731ef4404508fe63ab9468342 HEAD --stat
+          git diff --check 76e432ef1901038731ef4404508fe63ab9468342 HEAD
+          git restore --source=76e432ef1901038731ef4404508fe63ab9468342 -- skills/
           rc=0
           python -m pytest -q tests/test_engine_export_v3.py::test_retime_end_follows_only_the_generated_cycle_edge --junitxml=/tmp/red.xml || rc=$?
           test "$rc" = 1
