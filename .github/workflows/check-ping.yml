@@ -1,0 +1,38 @@
+name: Validate ping in the fork
+on:
+  push:
+    branches: ['checks/ping-edge']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 686ffb1d293e26f19fbe208aaee1419900502c5e
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install -q -r requirements-dev.txt
+      - name: Reproduce on unmodified upstream with only the new tests
+        run: |
+          git diff HEAD^ HEAD --stat
+          git diff --check HEAD^ HEAD
+          git restore --source=HEAD^ -- skills/
+          rc=0
+          python -m pytest -q tests/test_engine_export_v3.py::test_retime_end_follows_only_the_generated_cycle_edge --junitxml=/tmp/red.xml || rc=$?
+          test "$rc" = 1
+          python -c 'import xml.etree.ElementTree as ET; t=ET.parse("/tmp/red.xml"); assert len(t.findall(".//failure")) == 1 and not t.findall(".//error")'
+          git restore --source=HEAD -- skills/
+      - name: Verify regression on the exact proposed commit
+        run: python -m pytest -q tests/test_engine_export_v3.py::test_retime_end_follows_only_the_generated_cycle_edge
+      - name: Run ping suites
+        run: python -m pytest -q tests/test_retime.py tests/test_engine_export.py tests/test_engine_export_v3.py --disable-warnings
