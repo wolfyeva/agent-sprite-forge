@@ -1,0 +1,39 @@
+name: Validate sort on Windows
+on:
+  push:
+    branches: ['checks/sort-windows']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f6b7df6698b808abb45ecf3255a50399ed6e4bed
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test dependencies
+        run: |
+          python -m pip install -q -r requirements-dev.txt
+      - name: Reproduce on unmodified upstream with only the new tests
+        run: |
+          git diff HEAD^ HEAD --stat
+          git diff --check HEAD^ HEAD
+          git restore --source=HEAD^ -- skills/
+          rc=0
+          python -m pytest -q tests/test_pixel_motion.py::test_load_frames_keeps_video_indices_past_999 tests/test_pixel_motion.py::test_poses_picks_clean_drawings_in_number_order --junitxml=red.xml || rc=$?
+          test "$rc" = 1
+          python -c 'import xml.etree.ElementTree as ET; t=ET.parse("red.xml"); assert len(t.findall(".//failure")) == 2 and not t.findall(".//error")'
+          git restore --source=HEAD -- skills/
+      - name: Verify regression on the exact proposed commit
+        run: python -m pytest -q tests/test_pixel_motion.py::test_load_frames_keeps_video_indices_past_999 tests/test_pixel_motion.py::test_poses_picks_clean_drawings_in_number_order
+      - name: Run sort suites
+        run: python -m pytest -q tests/test_pixel_motion.py tests/test_gait_loop.py -m "not ffmpeg and not bench" --disable-warnings
